@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vein3D | Structural Geometry Engine</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Three.js & OrbitControls -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&family=Space+Grotesk:wght@400;600;700&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0B1116;
+            color: #E2E8F0;
+        }
+
+        h1, h2, h3, .font-display {
+            font-family: 'Space Grotesk', sans-serif;
+        }
+
+        /* Custom Range Slider Styling */
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: #1F2D3A;
+            height: 6px;
+            border-radius: 3px;
+            outline: none;
+            margin-top: 8px;
+            margin-bottom: 8px;
+        }
+        
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #3FA796;
+            cursor: pointer;
+            transition: transform 0.15s ease;
+            box-shadow: 0 0 10px rgba(63, 167, 150, 0.3);
+        }
+
+        input[type=range]::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+
+        /* Glass Panel */
+        .glass-panel {
+            background: #131B23;
+            border: 1px solid #1F2D3A;
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.5);
+        }
+    </style>
+</head>
+<body class="min-h-screen p-4 md:p-6 lg:p-8">
+
+    <div class="max-w-[1400px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+        <!-- LEFT SIDEBAR: CONTROLS -->
+        <div class="col-span-1 lg:col-span-4 flex flex-col gap-6">
+            <div class="glass-panel rounded-2xl p-6 lg:p-8">
+                <div class="mb-8">
+                    <h1 class="text-3xl font-bold text-white tracking-tight mb-1">Vein3D</h1>
+                    <p class="text-sm text-slate-400">Structural Geometry & True Width Engine</p>
+                </div>
+
+                <div class="space-y-6">
+                    <!-- Drillhole Azimuth -->
+                    <div>
+                        <div class="flex justify-between text-sm mb-1 font-medium text-slate-300">
+                            <label>Drillhole Azimuth</label>
+                            <span id="val-az" class="text-[#3FA796] font-mono">120°</span>
+                        </div>
+                        <input type="range" id="slider-az" min="0" max="360" value="120">
+                    </div>
+
+                    <!-- Drillhole Dip -->
+                    <div>
+                        <div class="flex justify-between text-sm mb-1 font-medium text-slate-300">
+                            <label>Drillhole Dip</label>
+                            <span id="val-dip" class="text-[#3FA796] font-mono">45°</span>
+                        </div>
+                        <input type="range" id="slider-dip" min="0" max="90" value="45">
+                    </div>
+
+                    <div class="w-full h-px bg-[#1F2D3A] my-2"></div>
+
+                    <!-- Alpha Angle -->
+                    <div>
+                        <div class="flex justify-between text-sm mb-1 font-medium text-slate-300">
+                            <label>Core Alpha (α)</label>
+                            <span id="val-alpha" class="text-[#3FA796] font-mono">40°</span>
+                        </div>
+                        <input type="range" id="slider-alpha" min="0" max="90" value="40">
+                        <p class="text-xs text-slate-500 mt-1">Acute angle to core axis</p>
+                    </div>
+
+                    <!-- Beta Angle -->
+                    <div>
+                        <div class="flex justify-between text-sm mb-1 font-medium text-slate-300">
+                            <label>Core Beta (β)</label>
+                            <span id="val-beta" class="text-[#3FA796] font-mono">210°</span>
+                        </div>
+                        <input type="range" id="slider-beta" min="0" max="360" value="210">
+                        <p class="text-xs text-slate-500 mt-1">Clockwise rotation from Bottom-of-Hole (BOH)</p>
+                    </div>
+
+                    <!-- Intercept Length -->
+                    <div>
+                        <div class="flex justify-between text-sm mb-1 font-medium text-slate-300">
+                            <label>Downhole Intercept (L)</label>
+                            <span id="val-length" class="text-[#3FA796] font-mono">15.0 m</span>
+                        </div>
+                        <input type="range" id="slider-length" min="0.1" max="50" step="0.1" value="15">
+                    </div>
+                </div>
+            </div>
+            
+            <div class="glass-panel rounded-2xl p-6 flex items-center justify-between">
+                <span class="text-xs text-slate-500">SYSTEM.INTEGRITY</span>
+                <span class="text-xs font-mono text-emerald-500 bg-emerald-500/10 px-2 py-1 rounded">MATHEMATICS: NOMINAL</span>
+            </div>
+        </div>
+
+        <!-- RIGHT MAIN: VISUALIZATIONS -->
+        <div class="col-span-1 lg:col-span-8 flex flex-col gap-6">
+            
+            <!-- 3D Canvas -->
+            <div class="glass-panel rounded-2xl overflow-hidden relative h-[450px] lg:h-[500px]">
+                <div id="three-container" class="w-full h-full cursor-move"></div>
+                
+                <!-- Overlay Compass Legend -->
+                <div class="absolute top-6 left-6 flex flex-col gap-2 text-xs font-mono bg-[#0B1116]/80 p-3 rounded-lg border border-[#1F2D3A] backdrop-blur-sm">
+                    <div class="text-slate-400 mb-1 border-b border-[#1F2D3A] pb-1">WORLD AXES</div>
+                    <div class="flex items-center gap-3"><div class="w-3 h-3 bg-red-500 rounded-full"></div> North (+Z)</div>
+                    <div class="flex items-center gap-3"><div class="w-3 h-3 bg-green-500 rounded-full"></div> East (+X)</div>
+                    <div class="flex items-center gap-3"><div class="w-3 h-3 border border-slate-500 rounded-full flex items-center justify-center"><div class="w-1 h-1 bg-slate-400 rounded-full"></div></div> Orbit Camera</div>
+                </div>
+            </div>
+
+            <!-- Analytics Dashboard -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 h-full">
+                
+                <!-- True Thickness Card -->
+                <div class="glass-panel rounded-2xl p-6 flex flex-col justify-center relative overflow-hidden">
+                    <div class="absolute -right-4 -top-4 w-24 h-24 bg-[#3FA796]/10 rounded-full blur-2xl"></div>
+                    <p class="text-sm text-slate-400 mb-2 font-medium">True Horizon Thickness</p>
+                    <h2 class="text-4xl md:text-5xl font-display font-bold text-white tracking-tight">
+                        <span id="out-tt">9.64</span><span class="text-xl text-[#3FA796] ml-1">m</span>
+                    </h2>
+                    <p class="text-xs text-slate-500 mt-4 font-mono">EQ: L × sin(α)</p>
+                </div>
+
+                <!-- True Strike & Dip Card -->
+                <div class="glass-panel rounded-2xl p-6 flex flex-col justify-center">
+                    <p class="text-sm text-slate-400 mb-4 font-medium">Calculated Spatial Orientation</p>
+                    <div class="flex justify-between items-end border-b border-[#1F2D3A] pb-2 mb-2">
+                        <span class="text-slate-500 text-sm">True Strike</span>
+                        <span id="out-strike" class="text-2xl font-display font-semibold text-white">000°</span>
+                    </div>
+                    <div class="flex justify-between items-end">
+                        <span class="text-slate-500 text-sm">True Dip</span>
+                        <span id="out-tdip" class="text-2xl font-display font-semibold text-[#3FA796]">00°</span>
+                    </div>
+                </div>
+
+                <!-- Stereonet Canvas -->
+                <div class="glass-panel rounded-2xl p-6 flex flex-col items-center justify-center relative">
+                    <p class="absolute top-4 left-4 text-xs font-mono text-slate-500">SCHMIDT NET (LOWER)</p>
+                    <canvas id="stereonet" width="180" height="180" class="mt-4"></canvas>
+                </div>
+
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Application Logic -->
+    <script>
+        // DOM Elements
+        const elAz = document.getElementById('slider-az');
+        const elDip = document.getElementById('slider-dip');
+        const elAlpha = document.getElementById('slider-alpha');
+        const elBeta = document.getElementById('slider-beta');
+        const elLength = document.getElementById('slider-length');
+
+        const valAz = document.getElementById('val-az');
+        const valDip = document.getElementById('val-dip');
+        const valAlpha = document.getElementById('val-alpha');
+        const valBeta = document.getElementById('val-beta');
+        const valLength = document.getElementById('val-length');
+
+        const outTT = document.getElementById('out-tt');
+        const outStrike = document.getElementById('out-strike');
+        const outTDip = document.getElementById('out-tdip');
+
+        // State Variables
+        let azimuth = parseFloat(elAz.value);
+        let dip = parseFloat(elDip.value);
+        let alpha = parseFloat(elAlpha.value);
+        let beta = parseFloat(elBeta.value);
+        let intercept = parseFloat(elLength.value);
+
+        // Three.js Variables
+        let scene, camera, renderer, controls;
+        let dhGroup, betaGroup, alphaGroup, veinMesh;
+        const stereonetCanvas = document.getElementById('stereonet');
+        const ctx = stereonetCanvas.getContext('2d');
+
+        function initThree() {
+            const container = document.getElementById('three-container');
+            
+            // Setup Scene
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0B1116);
+            
+            // Setup Camera
+            camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 1000);
+            camera.position.set(20, 15, 20);
+
+            // Setup Renderer
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            container.appendChild(renderer.domElement);
+
+            // Orbit Controls
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+
+            // Lighting
+            const ambient = new THREE.AmbientLight(0xffffff, 0.5);
+            scene.add(ambient);
+            
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            dirLight.position.set(10, 20, 10);
+            scene.add(dirLight);
+
+            // World Grid (Horizontal Plane)
+            const gridHelper = new THREE.GridHelper(30, 30, 0x1F2D3A, 0x1F2D3A);
+            scene.add(gridHelper);
+
+            // World Axes (North = +Z Red, East = +X Green)
+            const arrowN = new THREE.ArrowHelper(new THREE.Vector3(0,0,1), new THREE.Vector3(0,0,0), 8, 0xef4444, 1.5, 1);
+            const arrowE = new THREE.ArrowHelper(new THREE.Vector3(1,0,0), new THREE.Vector3(0,0,0), 8, 0x22c55e, 1.5, 1);
+            scene.add(arrowN);
+            scene.add(arrowE);
+
+            // --- HIERARCHY SETUP ---
+            
+            // 1. Drillhole Group (Rotates based on Azimuth & Dip)
+            dhGroup = new THREE.Group();
+            scene.add(dhGroup);
+
+            // Core Cylinder Geometry
+            const coreLength = 15;
+            const coreRadius = 1.5;
+            const coreGeo = new THREE.CylinderGeometry(coreRadius, coreRadius, coreLength, 32);
+            // Rotate to align along +Z axis (Downhole)
+            coreGeo.rotateX(Math.PI / 2); 
+            // Shift so collar is at origin (0,0,0) and extends to +Z
+            coreGeo.translate(0, 0, coreLength / 2);
+
+            const coreMat = new THREE.MeshPhysicalMaterial({ 
+                color: 0x64748B, 
+                transparent: true, 
+                opacity: 0.25, 
+                roughness: 0.1,
+                transmission: 0.8 
+            });
+            const coreMesh = new THREE.Mesh(coreGeo, coreMat);
+            dhGroup.add(coreMesh);
+
+            // Bottom-of-Hole (BOH) Orientation Line
+            // Pitching down (-X) makes local -Y point to the ground.
+            const bohGeo = new THREE.BoxGeometry(0.1, 0.1, coreLength);
+            bohGeo.translate(0, -coreRadius, coreLength / 2);
+            const bohMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+            const bohMesh = new THREE.Mesh(bohGeo, bohMat);
+            dhGroup.add(bohMesh);
+
+            // 2. Beta Group (Rotates around core axis +Z)
+            betaGroup = new THREE.Group();
+            // Position in the middle of the core
+            betaGroup.position.set(0, 0, coreLength / 2);
+            dhGroup.add(betaGroup);
+
+            // 3. Alpha Group (Rotates plane relative to core axis)
+            alphaGroup = new THREE.Group();
+            betaGroup.add(alphaGroup);
+
+            // 4. Vein Plane
+            // A thin disc facing +Z initially
+            const veinGeo = new THREE.CylinderGeometry(coreRadius + 0.2, coreRadius + 0.2, 0.05, 32);
+            veinGeo.rotateX(Math.PI / 2); 
+            const veinMat = new THREE.MeshStandardMaterial({ 
+                color: 0x3FA796, 
+                side: THREE.DoubleSide, 
+                roughness: 0.3,
+                metalness: 0.2
+            });
+            veinMesh = new THREE.Mesh(veinGeo, veinMat);
+            alphaGroup.add(veinMesh);
+
+            // Handle Window Resize
+            window.addEventListener('resize', onWindowResize, false);
+        }
+
+        function onWindowResize() {
+            const container = document.getElementById('three-container');
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        }
+
+        function initUI() {
+            const sliders = [elAz, elDip, elAlpha, elBeta, elLength];
+            sliders.forEach(slider => {
+                slider.addEventListener('input', () => {
+                    updateState();
+                    updateCalculations();
+                });
+            });
+        }
+
+        function updateState() {
+            azimuth = parseFloat(elAz.value);
+            dip = parseFloat(elDip.value);
+            alpha = parseFloat(elAlpha.value);
+            beta = parseFloat(elBeta.value);
+            intercept = parseFloat(elLength.value);
+
+            valAz.innerText = azimuth.toFixed(0).padStart(3, '0') + '°';
+            valDip.innerText = dip.toFixed(0).padStart(2, '0') + '°';
+            valAlpha.innerText = alpha.toFixed(0).padStart(2, '0') + '°';
+            valBeta.innerText = beta.toFixed(0).padStart(3, '0') + '°';
+            valLength.innerText = intercept.toFixed(1) + ' m';
+        }
+
+        function updateCalculations() {
+            // 1. TRUE THICKNESS
+            const tt = intercept * Math.sin(THREE.MathUtils.degToRad(alpha));
+            outTT.innerText = tt.toFixed(2);
+
+            // 2. UPDATE 3D SCENE
+            // World Space: +Y = Up, +X = East, +Z = North
+            
+            // Drillhole Orientation
+            dhGroup.rotation.y = THREE.MathUtils.degToRad(-azimuth); // Azimuth around World Y
+            dhGroup.rotation.x = THREE.MathUtils.degToRad(-dip);     // Dip around Local X
+
+            // Alpha / Beta Orientation
+            // Beta is clockwise from BOH (-Y) looking downhole (+Z). 
+            // A negative rotation around +Z takes -Y (Bottom) to -X (Left), mapping correctly.
+            betaGroup.rotation.z = THREE.MathUtils.degToRad(-beta);
+            
+            // Alpha: Angle between core axis (+Z) and plane.
+            // When alpha=90, plane is orthogonal, normal is +Z. Rotate by (90-alpha)=0.
+            alphaGroup.rotation.x = THREE.MathUtils.degToRad(90 - alpha);
+
+            // Update Matrices to ensure correct world vector extraction
+            scene.updateMatrixWorld(true);
+
+            // 3. EXTRACT TRUE STRIKE & DIP
+            const normal = new THREE.Vector3(0, 0, 1);
+            veinMesh.getWorldDirection(normal);
+
+            // Force normal to lower hemisphere (Down is -Y in our World)
+            if (normal.y > 0) normal.negate();
+
+            // Plunge of Pole
+            const polePlungeRad = Math.asin(-normal.y);
+            let polePlunge = THREE.MathUtils.radToDeg(polePlungeRad);
+
+            // Trend of Pole (atan2(East, North) = atan2(X, Z))
+            let poleTrendRad = Math.atan2(normal.x, normal.z);
+            let poleTrend = THREE.MathUtils.radToDeg(poleTrendRad);
+            if (poleTrend < 0) poleTrend += 360;
+
+            // Plane Strike (Right Hand Rule: Strike = DipDir - 90. DipDir = PoleTrend)
+            let planeStrike = (poleTrend - 90) % 360;
+            if (planeStrike < 0) planeStrike += 360;
+            
+            // Plane Dip = 90 - Pole Plunge
+            let planeDip = 90 - polePlunge;
+
+            // Update DOM
+            outStrike.innerText = planeStrike.toFixed(1).padStart(5, '0') + '°';
+            outTDip.innerText = planeDip.toFixed(1).padStart(4, '0') + '°';
+
+            // 4. DRAW STEREONET (EQUAL-AREA / SCHMIDT)
+            drawStereonet(poleTrendRad, polePlungeRad);
+
+            // 5. UPDATE CAMERA TARGET DYNAMICALLY
+            const targetWorld = new THREE.Vector3(0, 0, 7.5); // Center of core
+            dhGroup.localToWorld(targetWorld);
+            controls.target.lerp(targetWorld, 0.1); // Smooth follow
+        }
+
+        function drawStereonet(trendRad, plungeRad) {
+            const width = stereonetCanvas.width;
+            const height = stereonetCanvas.height;
+            const cx = width / 2;
+            const cy = height / 2;
+            const R = (width / 2) - 10;
+
+            ctx.clearRect(0, 0, width, height);
+
+            // Draw Primitive Circle
+            ctx.beginPath();
+            ctx.arc(cx, cy, R, 0, 2 * Math.PI);
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            // Draw Crosshairs
+            ctx.beginPath();
+            ctx.moveTo(cx, cy - R); ctx.lineTo(cx, cy + R);
+            ctx.moveTo(cx - R, cy); ctx.lineTo(cx + R, cy);
+            ctx.strokeStyle = '#1F2D3A';
+            ctx.stroke();
+
+            // Draw Plane Great Circle
+            const planeQuat = new THREE.Quaternion();
+            veinMesh.getWorldQuaternion(planeQuat);
+
+            ctx.beginPath();
+            let isFirst = true;
+            // Sweep 180 degrees around the plane's normal to trace the great circle
+            for (let i = 0; i <= 180; i += 2) {
+                const v = new THREE.Vector3(1, 0, 0); // Vector on the plane
+                v.applyAxisAngle(new THREE.Vector3(0, 0, 1), THREE.MathUtils.degToRad(i));
+                v.applyQuaternion(planeQuat);
+                
+                if (v.y > 0) v.negate(); // Lower hemisphere only
+
+                const p = Math.asin(-v.y);
+                const t = Math.atan2(v.x, v.z);
+                
+                // Equal-Area Projection Math
+                const rCanvas = R * Math.SQRT2 * Math.sin((Math.PI / 2 - p) / 2);
+                const px = cx + rCanvas * Math.sin(t);
+                const py = cy - rCanvas * Math.cos(t); // Canvas Y is inverted
+
+                if (isFirst) {
+                    ctx.moveTo(px, py);
+                    isFirst = false;
+                } else {
+                    ctx.lineTo(px, py);
+                }
+            }
+            ctx.strokeStyle = '#3FA796';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Plot Pole
+            const rPole = R * Math.SQRT2 * Math.sin((Math.PI / 2 - plungeRad) / 2);
+            const pxPole = cx + rPole * Math.sin(trendRad);
+            const pyPole = cy - rPole * Math.cos(trendRad);
+
+            ctx.beginPath();
+            ctx.arc(pxPole, pyPole, 4, 0, 2 * Math.PI);
+            ctx.fillStyle = '#ef4444'; // Red pole
+            ctx.fill();
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        // Bootstrap App
+        window.onload = function() {
+            initThree();
+            initUI();
+            updateCalculations();
+            animate();
+            
+            // Set initial camera view
+            camera.position.set(15, 10, -10);
+        };
+    </script>
+</body>
+</html>
